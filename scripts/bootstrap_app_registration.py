@@ -6,7 +6,7 @@ navigateur + identité Microsoft. Ce script n'automatise QUE l'app registration.
 
 Ce que l'humain fait : ouvrir l'URL affichée + entrer UN code sur son téléphone,
 se connecter en Global Admin du nouveau tenant. Le script fait tout le reste :
-  application + service principal + secret + 7 permissions Graph (application)
+  application + service principal + secret + 8 permissions Graph (application)
   + admin consent, puis écrit TENANT_ID / GRAPH_CLIENT_ID / GRAPH_CLIENT_SECRET /
   ONMICROSOFT_DOMAIN dans secrets/lab.env (préserve LAB_ADMIN_PASSWORD/DSRM).
 

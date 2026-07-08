@@ -17,7 +17,7 @@ Les 4 VMs pilotables par Ansible (WinRM). Console : `virsh domdisplay LAB-<nom>`
 
 ## ✅ Identité hybride (P0–P3)
 
-- **Tenant** `contoso-lab.onmicrosoft.com` (répertoire par défaut d'un compte Azure gratuit) · essai **Microsoft 365 E5** actif (Entra P2 + Intune + Defender).
+- **Tenant** `CHANGEME.onmicrosoft.com` (répertoire par défaut d'un compte Azure gratuit) · essai **Microsoft 365 E5** actif (Entra P2 + Intune + Defender).
 - **App registration `lab-graph-automation`** : secret + **8 permissions Graph** + consentement admin (jeton app-only vérifié).
 - **Entra Connect** : `ADSync` en service, cycle delta 30 min, **3 users on-prem synchronisés** (`jdupont/mlefevre/itadmin`, `onPremisesSyncEnabled=true`).
 - **Validé côté utilisateur** : `jdupont` **se connecte à Entra ID avec son mot de passe AD** (Password Hash Sync opérationnel → SSO cloud de bout en bout).

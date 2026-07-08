@@ -107,7 +107,7 @@ ansible-playbook -i inventory/hosts.yml playbooks/25-domain-join.yml  # AADC + W
    ```bash
    python scripts/bootstrap_app_registration.py <nom>.onmicrosoft.com --env secrets/lab.env
    ```
-   Le script fait tout en device-code (un seul code à taper sur `microsoft.com/devicelogin`) : app + 7 permissions + secret + consentement admin, et il écrit `TENANT_ID / GRAPH_CLIENT_ID / GRAPH_CLIENT_SECRET / ONMICROSOFT_DOMAIN` dans `secrets/lab.env`.
+   Le script fait tout en device-code (un seul code à taper sur `microsoft.com/devicelogin`) : app + 8 permissions + secret + consentement admin, et il écrit `TENANT_ID / GRAPH_CLIENT_ID / GRAPH_CLIENT_SECRET / ONMICROSOFT_DOMAIN` dans `secrets/lab.env`.
 
 Reporte la même valeur `onmicrosoft_domain:` dans `group_vars/all.yml`, puis rattrape les UPN des users de démo (le DC a été promu avant que le tenant existe, donc ils sont encore en `@CHANGEME`) :
 

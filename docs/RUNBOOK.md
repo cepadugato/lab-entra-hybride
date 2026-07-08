@@ -46,7 +46,7 @@ est automatisé. Fais les phases dans l'ordre.
    > <venv>/bin/python scripts/bootstrap_app_registration.py <tenant>.onmicrosoft.com --env secrets/lab.env
    > ```
    > Tu entres UN code sur ton téléphone (login Global Admin) ; le script crée
-   > l'app + le secret + les 7 permissions + le **consentement admin**, et remplit
+   > l'app + le secret + les 8 permissions + le **consentement admin**, et remplit
    > `secrets/lab.env`. Les étapes manuelles ci-dessous ne servent qu'en repli.
 
    - Entra admin center → *App registrations → New registration* : nom `lab-graph-automation`,

@@ -40,7 +40,7 @@ Retour d'expérience du montage réel de ce lab. Chaque point suit le même form
 
 **Symptôme.** Attribuer « Global Administrator » à un compte via l'app → `403 Authorization_RequestDenied`.
 
-**Pourquoi.** Attribuer un rôle exige `RoleManagement.ReadWrite.Directory` — hors des 7 permissions du lab. Et on ne peut pas s'ajouter la permission soi-même (il faudrait `Application.ReadWrite`).
+**Pourquoi.** Attribuer un rôle exige `RoleManagement.ReadWrite.Directory` — hors des 8 permissions du lab. Et on ne peut pas s'ajouter la permission soi-même (il faudrait `Application.ReadWrite`).
 
 **Résolution.** Faire le grant **à la main dans le portail**, ou acquérir un **jeton délégué** d'un Global Admin par **device-code flow** (client public Graph CLI `14d82eec…`) et poster l'`appRoleAssignedTo`. Le device-code est idéal quand on pilote à distance : une seule saisie de code, pas de mot de passe à taper.
 

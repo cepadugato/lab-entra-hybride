@@ -1,7 +1,6 @@
-# Secrets du lab — jamais commités
-secrets/
-*.env
-!*.env.example
+# Secrets du lab — jamais commités (mais on garde l'exemple, lui, versionné)
+secrets/*
+!secrets/*.env.example
 
 # Artefacts VM / ISO générés
 *.qcow2
