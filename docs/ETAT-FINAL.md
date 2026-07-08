@@ -1,72 +1,61 @@
-# État final du lab Entra ID / Intune / Defender — 2026-07-07
+# État final du lab Entra ID / Intune / Defender
 
-Résumé de ce qui est **fait** (et vérifié) et des **2 seules étapes** qui restent —
-elles exigent un écran + ta connexion Microsoft avec MFA, donc **impossibles à
-automatiser** (le MFA est fait exprès pour ça). Tout le reste est prêt et rejouable.
+Le lab est **déroulé de bout en bout et validé**. Une seule brique attend un délai côté Microsoft (Autopilot, voir plus bas). Tout le reste tourne — et surtout, **ça marche pour un vrai utilisateur** : un compte créé dans l'AD local se connecte au cloud avec son mot de passe on-prem.
 
 ---
 
-## ✅ FAIT & VÉRIFIÉ
+## ✅ Socle on-prem
 
-### Socle on-prem (100 %)
 | VM | État |
 |----|------|
-| **LAB-DC1** (192.168.100.40) | WS2022 · forêt `entra-lab.local` · **PKI ADCS** (CA `ENTRALAB-LAB-CA`, LDAPS, auto-enrôlement machine prouvé) |
-| **LAB-AADC** (192.168.100.41) | WS2022 · joint au domaine · **Entra Connect Sync 2.4.129 installé** · accès cloud OK |
-| **LAB-W11-01** (192.168.100.42) | **Win11 Pro · UEFI + vTPM 2.0** · joint au domaine · cert PKI |
-| **LAB-W11-02** (192.168.100.43) | **Win11 Pro · UEFI + vTPM 2.0** · workgroup (Autopilot) · hash matériel exporté |
+| **LAB-DC1** (.40) | WS2022 · forêt `entra-lab.local` · **PKI ADCS** (CA `ENTRALAB-LAB-CA`, LDAPS, auto-enrôlement machine prouvé) |
+| **LAB-AADC** (.41) | WS2022 · joint au domaine · **Entra Connect Sync** configuré (Express + Password Hash Sync) |
+| **LAB-W11-01** (.42) | Win11 Pro · UEFI + vTPM 2.0 · joint au domaine · cert PKI · sert de **runner** cloud |
+| **LAB-W11-02** (.43) | Win11 Pro · UEFI + vTPM 2.0 · workgroup (cloud-only/Autopilot) · hash matériel exporté |
 
-- Les 4 VMs : **WinRM OK** (pilotables par Ansible), snapshot `socle-onprem-2026-07-07`, **pas d'autostart**.
-- Accès console : `virsh domdisplay LAB-<nom>` (VNC sur 127.0.0.1) ou RDP une fois activé.
+Les 4 VMs pilotables par Ansible (WinRM). Console : `virsh domdisplay LAB-<nom>`.
 
-### Identité cloud (P0 — 100 %)
-- **Tenant** : `contoso-lab.onmicrosoft.com` (répertoire par défaut du compte Azure, crédit 150 $).
-- **Tenant ID** : `00000000-0000-0000-0000-000000000000`.
-- **App registration `lab-graph-automation`** créée automatiquement (device-code) : secret + **7 permissions Graph** + **consentement admin**. Jeton app-only **vérifié** (`Connected to Graph tenant`).
-- **`secrets/lab.env`** rempli (les 4 valeurs cloud). `group_vars/all.yml` → `onmicrosoft_domain` renseigné.
-- **UPN rattrapés** : suffixe de forêt ajouté + `jdupont/mlefevre/itadmin` repassés en `@contoso-lab.onmicrosoft.com`.
+## ✅ Identité hybride (P0–P3)
 
----
+- **Tenant** `contoso-lab.onmicrosoft.com` (répertoire par défaut d'un compte Azure gratuit) · essai **Microsoft 365 E5** actif (Entra P2 + Intune + Defender).
+- **App registration `lab-graph-automation`** : secret + **8 permissions Graph** + consentement admin (jeton app-only vérifié).
+- **Entra Connect** : `ADSync` en service, cycle delta 30 min, **3 users on-prem synchronisés** (`jdupont/mlefevre/itadmin`, `onPremisesSyncEnabled=true`).
+- **Validé côté utilisateur** : `jdupont` **se connecte à Entra ID avec son mot de passe AD** (Password Hash Sync opérationnel → SSO cloud de bout en bout).
 
-## ⏳ CE QU'IL RESTE — 2 étapes, sur un ORDINATEUR (pas le téléphone)
+## ✅ Couche cloud (P4–P6)
 
-### Étape 1 — Config Entra Connect (fait apparaître tes users AD dans le cloud)
-Marche **sans licence**. ~5 min. Sur un PC :
-1. Prends la main sur **LAB-AADC** : depuis l'hôte `virt-viewer LAB-AADC` (ou active le RDP et connecte-toi à `192.168.100.41` en `ENTRALAB\Administrateur`).
-2. Lance **Microsoft Entra Connect** (icône bureau) → **Customize**.
-   - Sign-in : **Password Hash Synchronization** + coche **Enable single sign-on**.
-   - **Connect to Entra ID** : connecte-toi avec **ton compte Global Admin** (`contoso-lab.onmicrosoft.com`) — **c'est ICI le MFA** que je ne peux pas faire à ta place.
-   - Connect directories : forêt `entra-lab.local` (compte `ENTRALAB\Administrateur`).
-   - Domain/OU filtering : **coche seulement `OU=Corp`**.
-   - Identifying users : *userPrincipalName* (les UPN sont déjà au bon suffixe).
-   - **Device options → Hybrid Azure AD join** (Win10/11).
-   - Termine → sync initiale.
-3. Vérif (sur AADC) : `Start-ADSyncSyncCycle -PolicyType Delta` → tes 3 users apparaissent dans le portail Entra → *Utilisateurs*.
+Déroulée par `ansible-playbook playbooks/50-run-cloud.yml -e script=all` depuis le runner Windows :
 
-### Étape 2 — Licences d'essai (débloque Intune / Conditional Access / Defender)
-Le tenant nu n'a pas Intune/P2 (testé : l'API Intune répond « non provisionné »). Sur `admin.microsoft.com` :
-1. **Billing → Purchase services**.
-2. **Enterprise Mobility + Security E5** → *Start free trial* (= Intune + Entra P2).
-3. **Microsoft 365 E5** (ou **Microsoft Defender**) → *Start free trial*.
+- **Intune** : politique de conformité + baseline de configuration.
+- **Defender** : profil d'onboarding MDE (EDR).
+- **Accès conditionnel** : policy *« appareil conforme + MFA »* en **report-only**, avec **compte break-glass exclu** (le réflexe pour ne jamais se verrouiller dehors).
 
-Puis **je fais tout le reste en une commande** (côté hôte) :
-```bash
-cd /mnt/6D33430F1C940A7B/Documents/claude/lab-entra-hybride && source secrets/lab.env
-ansible-playbook playbooks/50-run-cloud.yml -e script=all
-```
-→ conformité + baseline + **Autopilot** + **Conditional Access** (report-only) + **Defender**.
-Je peux aussi assigner les licences aux 3 users automatiquement (Graph, permission déjà accordée).
+## ✅ Validation (P7)
+
+Vérifié par WinRM + Graph : ADSync actif, users remontés, Intune provisionné (`GET /deviceManagement` = 200), policies présentes, connexion utilisateur réussie.
 
 ---
 
-## Commandes turnkey (mémo)
+## ⏳ La seule brique en attente : Autopilot
+
+Le profil de déploiement Autopilot ne se crée pas encore : le POST sur `windowsAutopilotDeploymentProfiles` (beta) renvoie une **erreur backend Intune opaque**. Diagnostic à froid : ce **n'est pas** le payload, ni la version d'API, ni la permission, **ni le contexte d'auth** (un jeton délégué Global Admin échoue à l'identique qu'un jeton app-only). C'est le **service d'enrôlement Windows du tenant, pas encore provisionné** sur un tenant E5 tout neuf (`windowsAutopilotSettings` → `UnknownError`). Délai côté Microsoft (souvent < 24-48 h). À rejouer tel quel ensuite :
+
 ```bash
-source secrets/lab.env                                                  # charge les secrets
-ansible-playbook playbooks/50-run-cloud.yml -e script=lib/graph.ps1     # test jeton Graph
-ansible-playbook playbooks/26-upn-suffix.yml                            # (déjà joué) rattrapage UPN
-ansible-playbook playbooks/50-run-cloud.yml -e script=all               # phase Intune/Defender (après licences)
-ansible windows -m ansible.windows.win_ping                            # santé des 4 VMs
+source secrets/lab.env
+ansible-playbook playbooks/50-run-cloud.yml -e script=40-autopilot.ps1
 ```
 
-> Recréer une VM depuis zéro : `scripts/build-one.sh {dc1|aadc|w11-01|w11-02}` (les clients
-> Win11 repartent en UEFI+vTPM, la touche « Press any key » est envoyée automatiquement).
+---
+
+## Mémo commandes
+
+```bash
+source secrets/lab.env                                            # charge les secrets
+ansible -i inventory/hosts.yml windows -m win_ping                # santé des 4 VMs
+ansible -i inventory/hosts.yml LAB-AADC -m win_shell \
+  -a 'Start-ADSyncSyncCycle -PolicyType Delta'                    # forcer une synchro
+ansible-playbook -i inventory/hosts.yml playbooks/50-run-cloud.yml -e script=all   # (re)dérouler la couche cloud
+bash scripts/teardown.sh                                          # détruire les 4 VMs
+```
+
+Détail pas-à-pas dans [INSTALLATION.md](INSTALLATION.md) ; exploitation au quotidien dans [UTILISATION.md](UTILISATION.md).
