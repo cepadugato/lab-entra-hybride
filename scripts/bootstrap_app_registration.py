@@ -29,6 +29,7 @@ PERMS = [
     "DeviceManagementManagedDevices.ReadWrite.All",
     "DeviceManagementServiceConfig.ReadWrite.All",
     "Policy.ReadWrite.ConditionalAccess",
+    "Policy.Read.All",  # requis EN PLUS pour lire/créer les policys d'accès conditionnel (sinon 403)
     "Application.Read.All",
     "Group.ReadWrite.All",
     "User.ReadWrite.All",

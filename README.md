@@ -1,7 +1,7 @@
 # Lab Entra ID / Intune / Defender — hybride réaliste
 
 Lab d'administration IAM/endpoint hybride : un socle **Active Directory on-prem**
-(4 VMs KVM) synchronisé vers un **vrai tenant Microsoft 365 Developer E5**, avec
+(4 VMs KVM) synchronisé vers un **vrai tenant Microsoft 365** (licences **E5**, essai gratuit), avec
 **Intune**, **Autopilot** et **Microsoft Defender** déployés bout-à-bout.
 
 Angle : **admin/exploitation réaliste** (pas red team). Le « dur » = fidélité
