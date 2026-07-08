@@ -1,16 +1,16 @@
 # 40-autopilot.ps1 — profil de déploiement Autopilot user-driven (idempotent).
 #
-# ⚠ Le SDK Microsoft.Graph v1.0 n'expose PAS de cmdlet pour les profils Autopilot
-#   (New-MgDeviceManagementWindowsAutopilotDeploymentProfile n'existe pas en v1.0 ;
-#   il faudrait le module Beta). On passe donc par Invoke-MgGraphRequest (REST v1.0
-#   brut) : robuste aux versions du SDK, aucun module supplémentaire.
-# Noms de propriétés = ceux du $metadata v1.0 (vérifiés), DIFFÉRENTS du beta :
-#   locale (pas language) · hardwareHashExtractionEnabled (pas extractHardwareHash) ·
+# ⚠ Le segment `windowsAutopilotDeploymentProfiles` n'existe QUE dans Graph *beta* :
+#   un GET/POST en v1.0 renvoie « Resource not found for the segment ... » (400).
+#   On passe par Invoke-MgGraphRequest (REST beta brut) : robuste aux versions du
+#   SDK, aucun module supplémentaire.
+# Noms de propriétés (schéma beta moderne) :
+#   locale · hardwareHashExtractionEnabled ·
 #   outOfBoxExperienceSetting.{privacySettingsHidden,eulaHidden,keyboardSelectionPageSkipped}.
 # L'import du hash matériel de LAB-W11-02 (cloud/autopilot/W11-02.csv) se fait à part (RUNBOOK P4).
 . "$PSScriptRoot/lib/graph.ps1"
 
-$base = "https://graph.microsoft.com/v1.0/deviceManagement/windowsAutopilotDeploymentProfiles"
+$base = "https://graph.microsoft.com/beta/deviceManagement/windowsAutopilotDeploymentProfiles"
 $name = 'Lab - Autopilot user-driven'
 
 $existing = (Invoke-MgGraphRequest -Method GET -Uri $base).value |
