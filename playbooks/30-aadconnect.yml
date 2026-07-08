@@ -1,0 +1,36 @@
+---
+# 30-aadconnect.yml — installe le BINAIRE Microsoft Entra Connect Sync sur LAB-AADC.
+# La configuration initiale de la sync est SEMI-INTERACTIVE -> docs/RUNBOOK.md (P3).
+- name: Install Entra Connect Sync binary
+  hosts: aadconnect
+  gather_facts: false
+  vars:
+    aadc_url: "https://download.microsoft.com/download/B/0/0/B00291D0-5A83-4DE7-86F5-980BC00DE05A/AzureADConnect.msi"
+    aadc_msi: 'C:\Windows\Temp\AzureADConnect.msi'
+  tasks:
+    - name: Télécharger l'installeur Entra Connect
+      ansible.windows.win_get_url:
+        url: "{{ aadc_url }}"
+        dest: "{{ aadc_msi }}"
+        force: false
+
+    - name: Installer en silencieux (sans lancer l'assistant)
+      ansible.windows.win_package:
+        path: "{{ aadc_msi }}"
+        arguments: "/qn /norestart"
+        state: present
+        # L'install ne configure PAS la sync : on veut juste le binaire.
+
+    - name: Vérifier la présence du produit (clés de désinstallation, robuste)
+      ansible.windows.win_shell: |
+        $keys = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
+                "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+        (Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+          Where-Object { $_.DisplayName -match 'Entra Connect|Azure AD Connect|Connect Sync' } |
+          ForEach-Object { "$($_.DisplayName) $($_.DisplayVersion)" }) -join '; '
+      changed_when: false
+      register: pkg
+
+    - name: Résultat
+      ansible.builtin.debug:
+        msg: "Entra Connect installé : {{ pkg.stdout | trim | default('(introuvable — vérifier)', true) }}. Config -> RUNBOOK P3."

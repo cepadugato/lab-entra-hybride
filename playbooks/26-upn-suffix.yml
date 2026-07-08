@@ -1,0 +1,56 @@
+---
+# 26-upn-suffix.yml — RATTRAPAGE post-tenant du suffixe UPN.
+#
+# 20-dc.yml a tourné AVANT la création du tenant (onmicrosoft_domain=CHANGEME) :
+#   - le suffixe UPN de forêt n'a pas été ajouté (tâche gardée par un `when`),
+#   - les 3 users de démo ont été créés avec un UPN `@CHANGEME.onmicrosoft.com`.
+# Une fois `onmicrosoft_domain` renseigné dans group_vars/all.yml (après P0), ce
+# playbook ajoute le vrai suffixe à la forêt ET réécrit les UPN des users vers
+# `<sam>@<onmicrosoft_domain>` — indispensable pour que Entra Connect synchronise
+# des identités avec un UPN routable/vérifié côté cloud.
+#   ansible-playbook playbooks/26-upn-suffix.yml
+- name: Rattrapage du suffixe UPN du tenant
+  hosts: domain_controllers
+  gather_facts: false
+  tasks:
+    - name: onmicrosoft_domain doit être renseigné (post-P0)
+      ansible.builtin.assert:
+        that:
+          - onmicrosoft_domain is defined
+          - onmicrosoft_domain | length > 0
+          - onmicrosoft_domain != 'CHANGEME.onmicrosoft.com'
+        fail_msg: >-
+          Renseigne d'abord onmicrosoft_domain dans group_vars/all.yml
+          (valeur ONMICROSOFT_DOMAIN obtenue en P0), puis relance ce playbook.
+
+    - name: Ajouter le suffixe UPN alternatif à la forêt (idempotent)
+      ansible.windows.win_shell: |
+        Import-Module ActiveDirectory
+        $s = '{{ onmicrosoft_domain }}'
+        if (-not ((Get-ADForest).UPNSuffixes -contains $s)) {
+          Set-ADForest -Identity (Get-ADForest).Name -UPNSuffixes @{Add=$s}
+          'ADDED'
+        } else { 'PRESENT' }
+      register: suffix
+      changed_when: "'ADDED' in suffix.stdout"
+
+    - name: Réécrire les UPN des users de démo vers le suffixe du tenant
+      ansible.windows.win_shell: |
+        Import-Module ActiveDirectory
+        $dom = '{{ onmicrosoft_domain }}'
+        $changed = 0
+        Get-ADUser -Filter * -SearchBase 'OU=Users,OU=Corp,DC=entra-lab,DC=local' -Properties UserPrincipalName |
+          ForEach-Object {
+            $want = '{0}@{1}' -f $_.SamAccountName, $dom
+            if ($_.UserPrincipalName -ne $want) {
+              Set-ADUser -Identity $_ -UserPrincipalName $want
+              $changed++
+            }
+          }
+        "CHANGED=$changed"
+      register: upnfix
+      changed_when: "'CHANGED=0' not in upnfix.stdout"
+
+    - name: Résultat
+      ansible.builtin.debug:
+        msg: "Suffixe UPN: {{ suffix.stdout | trim }} · UPN users: {{ upnfix.stdout | trim }}"

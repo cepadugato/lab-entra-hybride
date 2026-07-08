@@ -1,0 +1,10 @@
+---
+# Connexion WinRM (mots de passe injectés au runtime depuis secrets/lab.env,
+# JAMAIS commités).
+ansible_connection: winrm
+ansible_port: 5985
+ansible_winrm_transport: ntlm
+ansible_winrm_server_cert_validation: ignore
+ansible_winrm_scheme: http
+ansible_user: "Administrateur"
+ansible_password: "{{ lookup('env', 'LAB_ADMIN_PASSWORD') }}"

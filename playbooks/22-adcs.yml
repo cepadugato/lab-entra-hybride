@@ -1,0 +1,102 @@
+---
+# 22-adcs.yml — installe la PKI du lab sur LAB-DC1 :
+#   AD CS Enterprise Root CA + modèles de certificats + GPO d'auto-enrôlement
+#   (ordinateur) + LDAPS sur le DC.
+# Gaté par `enable_adcs` (true par défaut, cf. group_vars/all.yml).
+# L'option SCEP/NDES (enable_scep_ndes) reste hors de ce playbook (runbook).
+- name: PKI — AD CS Enterprise Root CA on the domain controller
+  hosts: domain_controllers
+  gather_facts: false
+  tags: [adcs, pki]
+  tasks:
+    - name: PKI désactivée → on saute tout
+      ansible.builtin.meta: end_play
+      when: not (enable_adcs | bool)
+
+    - name: Installer le rôle AD CS (+ outils)
+      ansible.windows.win_feature:
+        name: AD-Certificate
+        state: present
+        include_management_tools: true
+
+    - name: L'autorité de certification est-elle déjà configurée ?
+      ansible.windows.win_reg_stat:
+        path: HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration
+      register: ca_conf
+
+    - name: Configurer l'Enterprise Root CA (idempotent)
+      ansible.windows.win_shell: |
+        Install-AdcsCertificationAuthority `
+          -CAType EnterpriseRootCA `
+          -CACommonName "{{ ad_netbios }}-LAB-CA" `
+          -KeyLength 2048 -HashAlgorithmName SHA256 `
+          -ValidityPeriod Years -ValidityPeriodUnits 10 `
+          -Force
+      args:
+        # Install-Adcs* renvoie un code non nul si déjà installé ; on borne.
+      register: ca_install
+      changed_when: ca_install.rc == 0
+      failed_when: false
+      when: not ca_conf.exists
+
+    - name: Attendre que le service CertSvc réponde
+      ansible.windows.win_service:
+        name: CertSvc
+        state: started
+        start_mode: auto
+
+    - name: Publier les modèles de certificats (auto-enrôlement machine + LDAPS)
+      ansible.windows.win_shell: |
+        Import-Module ActiveDirectory
+        # On publie par CN (nom court) : "Workstation" = "Workstation Authentication"
+        # (certif machine, auto-enroll Domain Computers par défaut) ;
+        # "DomainControllerAuthentication" = cert DC pour LDAPS.
+        $want = @('Workstation','DomainControllerAuthentication')
+        $issued = (certutil -CATemplates) 2>$null
+        foreach ($cn in $want) {
+          if ($issued -notmatch [regex]::Escape($cn)) {
+            Add-CATemplate -Name $cn -Force -ErrorAction SilentlyContinue
+          }
+        }
+        certutil -pulse | Out-Null
+      changed_when: false
+
+    - name: Octroyer AUTOENROLL aux Ordinateurs du domaine sur le modèle Workstation
+      # Le modèle intégré « Workstation Authentication » accorde ENROLL mais PAS
+      # Autoenroll aux Domain Computers → sans ce droit, la GPO d'auto-enrôlement
+      # ne délivre jamais le certificat machine. On l'ajoute par SID bien connu
+      # (RID 515) pour être insensible à la langue. Idempotent.
+      ansible.windows.win_shell: |
+        Import-Module ActiveDirectory
+        $base = "CN=Certificate Templates,CN=Public Key Services,CN=Services," + (Get-ADRootDSE).configurationNamingContext
+        $tmplDN = "CN=Workstation,$base"
+        $auto = [guid]"a05b8cc2-17bc-4802-a710-e7c15ab866a2"   # extended right « Autoenrollment »
+        $dcSid = New-Object System.Security.Principal.SecurityIdentifier(((Get-ADDomain).DomainSID.Value + "-515"))
+        $acl = Get-Acl "AD:\$tmplDN"
+        $has = $acl.Access | Where-Object { $_.IdentityReference -eq $dcSid.Translate([System.Security.Principal.NTAccount]) -and $_.ObjectType -eq $auto }
+        if (-not $has) {
+          $ace = New-Object System.DirectoryServices.ActiveDirectoryAccessRule($dcSid,"ExtendedRight","Allow",$auto)
+          $acl.AddAccessRule($ace); Set-Acl -Path "AD:\$tmplDN" -AclObject $acl
+        }
+      changed_when: false
+
+    - name: GPO d'auto-enrôlement de certificats (ordinateur) + lien racine
+      ansible.windows.win_shell: |
+        Import-Module GroupPolicy
+        $g = Get-GPO -Name 'PKI-AutoEnroll' -ErrorAction SilentlyContinue
+        if (-not $g) { $g = New-GPO -Name 'PKI-AutoEnroll' }
+        # AEPolicy=7 : enrôler + renouveler + mettre à jour les certificats (machine)
+        Set-GPRegistryValue -Name 'PKI-AutoEnroll' `
+          -Key 'HKLM\SOFTWARE\Policies\Microsoft\Cryptography\AutoEnrollment' `
+          -ValueName 'AEPolicy' -Type DWord -Value 7
+        $root = (Get-ADDomain).DistinguishedName
+        if (-not ((Get-GPInheritance -Target $root).GpoLinks.DisplayName -contains 'PKI-AutoEnroll')) {
+          New-GPLink -Name 'PKI-AutoEnroll' -Target $root -ErrorAction SilentlyContinue
+        }
+      changed_when: false
+
+    - name: Déclencher l'auto-enrôlement du DC (cert LDAPS) maintenant
+      ansible.windows.win_shell: |
+        gpupdate /target:computer /force | Out-Null
+        certutil -pulse | Out-Null
+      changed_when: false

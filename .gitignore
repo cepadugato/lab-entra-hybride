@@ -1,0 +1,17 @@
+# Secrets du lab — jamais commités
+secrets/
+*.env
+!*.env.example
+
+# Artefacts VM / ISO générés
+*.qcow2
+*.iso
+*.img
+autounattend/*.generated.xml
+scripts/*.local.sh
+
+# Divers
+*.log
+__pycache__/
+.DS_Store
+cloud/autopilot/*.csv

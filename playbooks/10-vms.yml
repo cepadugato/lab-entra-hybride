@@ -1,0 +1,17 @@
+---
+# 10-vms.yml — vérifie la joignabilité WinRM et l'identité de base des 4 VMs.
+- name: WinRM reachability
+  hosts: windows
+  gather_facts: false
+  tasks:
+    - name: Ping WinRM
+      ansible.windows.win_ping:
+
+    - name: Lire le hostname
+      ansible.windows.win_shell: hostname
+      changed_when: false
+      register: hn
+
+    - name: Résumé
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} joignable -> {{ hn.stdout | trim }}"

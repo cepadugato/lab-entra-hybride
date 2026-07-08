@@ -1,0 +1,83 @@
+---
+# 20-dc.yml — promeut LAB-DC1 en contrôleur de forêt, crée OUs/users/groupes,
+# ajoute le suffixe UPN du tenant, configure le forwarder DNS et la GPO
+# d'auto-enrôlement MDM (Intune).
+- name: Promote domain controller
+  hosts: domain_controllers
+  gather_facts: false
+  vars:
+    dsrm_password: "{{ lookup('env', 'LAB_DSRM_PASSWORD') }}"
+  tasks:
+    - name: Installer AD DS + promouvoir la forêt
+      microsoft.ad.domain:
+        dns_domain_name: "{{ ad_domain }}"
+        domain_netbios_name: "{{ ad_netbios }}"
+        safe_mode_password: "{{ dsrm_password }}"
+        forest_mode: "{{ forest_level }}"
+        domain_mode: "{{ forest_level }}"
+        reboot: true
+
+    - name: Forwarder DNS vers la passerelle (internet)
+      ansible.windows.win_shell: >
+        Set-DnsServerForwarder -IPAddress {{ vm_gateway }} -PassThru
+      changed_when: false
+
+    - name: OU racine Corp
+      microsoft.ad.ou:
+        name: Corp
+        path: "{{ ad_domain | regex_replace('\\.', ',DC=') | regex_replace('^', 'DC=') }}"
+        state: present
+
+    - name: Sous-OUs
+      microsoft.ad.ou:
+        name: "{{ item }}"
+        path: "OU=Corp,{{ ad_domain | regex_replace('\\.', ',DC=') | regex_replace('^', 'DC=') }}"
+        state: present
+      loop: [Users, Groups, Servers, Workstations, T0]
+
+    - name: Groupe staff
+      microsoft.ad.group:
+        name: Lab-Staff
+        scope: global
+        path: "OU=Groups,OU=Corp,{{ ad_domain | regex_replace('\\.', ',DC=') | regex_replace('^', 'DC=') }}"
+        state: present
+
+    - name: Users de démonstration
+      microsoft.ad.user:
+        name: "{{ item.sam }}"
+        upn: "{{ item.sam }}@{{ onmicrosoft_domain }}"
+        firstname: "{{ item.first }}"
+        surname: "{{ item.last }}"
+        password: "{{ lookup('env', 'LAB_ADMIN_PASSWORD') }}"
+        path: "OU=Users,OU=Corp,{{ ad_domain | regex_replace('\\.', ',DC=') | regex_replace('^', 'DC=') }}"
+        groups:
+          set: [Lab-Staff]
+        state: present
+      loop:
+        - { sam: jdupont,  first: Jean,   last: Dupont }
+        - { sam: mlefevre, first: Marie,  last: Lefevre }
+        - { sam: itadmin,  first: IT,     last: Admin }
+
+    - name: Ajouter le suffixe UPN du tenant à la forêt
+      ansible.windows.win_shell: >
+        Set-ADForest -Identity {{ ad_domain }}
+        -UPNSuffixes @{add="{{ onmicrosoft_domain }}"}
+      changed_when: false
+      when: onmicrosoft_domain != 'CHANGEME.onmicrosoft.com'
+
+    - name: GPO d'auto-enrôlement MDM (Intune) + lien à la racine
+      ansible.windows.win_shell: |
+        Import-Module GroupPolicy
+        $g = Get-GPO -Name 'Intune-AutoEnroll' -ErrorAction SilentlyContinue
+        if (-not $g) { $g = New-GPO -Name 'Intune-AutoEnroll' }
+        Set-GPRegistryValue -Name 'Intune-AutoEnroll' `
+          -Key 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\MDM' `
+          -ValueName 'AutoEnrollMDM' -Type DWord -Value 1
+        Set-GPRegistryValue -Name 'Intune-AutoEnroll' `
+          -Key 'HKLM\SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\MDM' `
+          -ValueName 'UseAADCredentialType' -Type DWord -Value 1
+        $root = (Get-ADDomain).DistinguishedName
+        if (-not (Get-GPInheritance -Target $root).GpoLinks.DisplayName -contains 'Intune-AutoEnroll') {
+          New-GPLink -Name 'Intune-AutoEnroll' -Target $root -ErrorAction SilentlyContinue
+        }
+      changed_when: false

@@ -1,0 +1,20 @@
+---
+# 25-domain-join.yml — pointe le DNS sur le DC puis joint AADC + W11-01 au domaine.
+# LAB-W11-02 reste volontairement hors domaine (cloud-only / Autopilot).
+- name: Join to domain
+  hosts: aadconnect:LAB-W11-01
+  gather_facts: false
+  tasks:
+    - name: DNS -> DC (.40)
+      ansible.windows.win_dns_client:
+        adapter_names: '*'
+        dns_servers:
+          - "{{ vm_ip.dc1 }}"
+
+    - name: Jointure au domaine
+      microsoft.ad.membership:
+        dns_domain_name: "{{ ad_domain }}"
+        domain_admin_user: "{{ ad_netbios }}\\Administrateur"
+        domain_admin_password: "{{ lookup('env', 'LAB_ADMIN_PASSWORD') }}"
+        state: domain
+        reboot: true

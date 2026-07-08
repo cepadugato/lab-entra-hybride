@@ -1,0 +1,35 @@
+---
+# ── Domaine AD on-prem ────────────────────────────────────────────────
+ad_domain: "entra-lab.local"
+ad_netbios: "ENTRALAB"
+forest_level: "WinThreshold"        # niveau fonctionnel WS2016+
+
+# ── Tenant cloud (rempli après P0 ; miroir de secrets/lab.env) ────────
+onmicrosoft_domain: "CHANGEME.onmicrosoft.com"
+
+# ── Plan d'adressage (NAT 192.168.100.0/24, IP STATIQUES) ─────────────
+vm_gateway: "192.168.100.1"
+vm_netmask: "255.255.255.0"
+vm_prefix: 24
+vm_ip:
+  dc1:    "192.168.100.40"
+  aadc:   "192.168.100.41"
+  w11_01: "192.168.100.42"
+  w11_02: "192.168.100.43"
+vm_mac:
+  dc1:    "52:54:00:e5:40:01"
+  aadc:   "52:54:00:e5:41:01"
+  w11_01: "52:54:00:e5:42:01"
+  w11_02: "52:54:00:e5:43:01"
+
+# ── Chemins hôte (conventions du poste) ───────────────────────────────
+iso_dir: "/mnt/6D33430F1C940A7B/ISO"
+vm_dir:  "/mnt/6D33430F1C940A7B/VM"
+virtio_iso:  "virtio-win.iso"
+iso_ws2022:  "SERVER_EVAL_x64FRE_fr-fr.iso"
+iso_win11:   "en-us_windows_11_25h2_x64.iso"   # RETAIL multi-édition (Consumer, en-US) ; index 3 = Windows 11 Pro
+win11_image_index: 3                            # 3 = Pro (Home ne peut pas rejoindre Entra ID)
+
+# ── Options ───────────────────────────────────────────────────────────
+enable_adcs: true                   # PKI (ADCS Enterprise Root CA) sur DC1 — intégré au socle (playbooks/22-adcs.yml)
+enable_scep_ndes: false             # stretch : connecteur SCEP/NDES + Intune Cert Connector — runbook only

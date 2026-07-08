@@ -1,0 +1,56 @@
+---
+# 50-run-cloud.yml — exécute les scripts cloud/*.ps1 (Graph) depuis LAB-W11-01,
+# qui sert de RUNNER Windows (le module Microsoft.Graph 2.38 y est pré-installé).
+# Les 4 secrets Graph sont passés par l'ENVIRONNEMENT (jamais sur la ligne de
+# commande ni dans les logs). Le module lib/graph.ps1 s'authentifie app-only.
+#
+#   source secrets/lab.env                                   # exporte les 4 vars cloud
+#   ansible-playbook playbooks/50-run-cloud.yml -e script=all
+#   ansible-playbook playbooks/50-run-cloud.yml -e script=40-autopilot.ps1
+#
+# `all` = 10/20/40/50/60 (dans l'ordre). 30-win32-app.ps1 est volontairement à part
+# (packaging .intunewin + module IntuneWin32App, cf. RUNBOOK P4).
+# À lancer APRÈS 26-upn-suffix.yml + la config Entra Connect (RUNBOOK P3).
+- name: Exécuter les scripts cloud Graph depuis le runner Windows
+  hosts: "{{ runner | default('LAB-W11-01') }}"
+  gather_facts: false
+  vars:
+    script: all
+    dest: 'C:\lab-cloud'
+  environment:
+    TENANT_ID: "{{ lookup('env', 'TENANT_ID') }}"
+    GRAPH_CLIENT_ID: "{{ lookup('env', 'GRAPH_CLIENT_ID') }}"
+    GRAPH_CLIENT_SECRET: "{{ lookup('env', 'GRAPH_CLIENT_SECRET') }}"
+    ONMICROSOFT_DOMAIN: "{{ lookup('env', 'ONMICROSOFT_DOMAIN') }}"
+  tasks:
+    - name: Les secrets cloud sont exportés ? (source secrets/lab.env)
+      ansible.builtin.assert:
+        that:
+          - lookup('env', 'TENANT_ID') | length > 0
+          - lookup('env', 'GRAPH_CLIENT_ID') | length > 0
+          - lookup('env', 'GRAPH_CLIENT_SECRET') | length > 0
+        fail_msg: "source secrets/lab.env d'abord (TENANT_ID / GRAPH_CLIENT_ID / GRAPH_CLIENT_SECRET vides)."
+
+    - name: Copier cloud/ sur le runner
+      ansible.windows.win_copy:
+        src: ../cloud/
+        dest: "{{ dest }}\\"
+
+    - name: Déterminer la liste des scripts
+      ansible.builtin.set_fact:
+        scripts: >-
+          {{ ['10-intune-compliance.ps1','20-intune-config.ps1','40-autopilot.ps1',
+              '50-conditional-access.ps1','60-defender-onboard.ps1']
+             if script == 'all' else [script] }}
+
+    - name: Exécuter chaque script (Windows PowerShell 5.1 + Microsoft.Graph)
+      ansible.windows.win_shell: "powershell -NoProfile -ExecutionPolicy Bypass -File {{ dest }}\\{{ item }}"
+      loop: "{{ scripts }}"
+      register: runs
+
+    - name: Sorties
+      ansible.builtin.debug:
+        msg: "{{ item.item }} => {{ item.stdout_lines | default(['(vide)']) }}"
+      loop: "{{ runs.results }}"
+      loop_control:
+        label: "{{ item.item }}"
