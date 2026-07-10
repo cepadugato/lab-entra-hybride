@@ -127,12 +127,20 @@ Le binaire est installé par `30-aadconnect.yml`. La 1ʳᵉ config passe par l'a
    pwsh -File cloud/20-intune-config.ps1
    pwsh -File cloud/50-conditional-access.ps1   # créée en report-only
    pwsh -File cloud/60-defender-onboard.ps1
-   pwsh -File cloud/40-autopilot.ps1
    ```
+   (`40-autopilot.ps1` **n'est pas** dans cette liste : voir le point 3.)
 2. **App Win32 (7-Zip)** — le packaging `.intunewin` se fait sur une machine Windows :
    suis `cloud/30-win32-app.ps1` (télécharge `IntuneWinAppUtil.exe`, emballe le MSI,
    puis upload via Graph).
-3. **Autopilot hash de `LAB-W11-02`.** Sur W11-02 (avant enrôlement), en admin :
+3. **Autopilot.**
+   a. **Active l'inscription automatique Windows** (une fois) : Intune → *Appareils › Inscription
+      › Inscription automatique* → **MDM user scope = Tout**. Sans ça, le service d'enrôlement
+      n'est pas provisionné (`windowsAutopilotSettings` = `UnknownError`).
+   b. **Crée le profil de déploiement au portail** (Intune → Inscription → *Windows Autopilot ›
+      Profils de déploiement*, Entra join / user-driven). ⚠ **Pas** via `40-autopilot.ps1` :
+      cette écriture refuse le jeton **app-only** (400 opaque, même payload que le portail) —
+      elle exige un jeton délégué. Le script reste comme référence de schéma. Cf. NOTES §7.
+   c. **Hash matériel de `LAB-W11-02`.** Sur W11-02 (avant enrôlement), en admin :
    ```powershell
    Install-Script Get-WindowsAutopilotInfo -Force
    Get-WindowsAutopilotInfo -Online          # s'authentifie au tenant, enregistre le hash

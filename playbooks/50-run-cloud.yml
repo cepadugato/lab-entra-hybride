@@ -8,8 +8,10 @@
 #   ansible-playbook playbooks/50-run-cloud.yml -e script=all
 #   ansible-playbook playbooks/50-run-cloud.yml -e script=40-autopilot.ps1
 #
-# `all` = 10/20/40/50/60 (dans l'ordre). 30-win32-app.ps1 est volontairement à part
-# (packaging .intunewin + module IntuneWin32App, cf. RUNBOOK P4).
+# `all` = 10/20/50/60 (dans l'ordre). 40-autopilot.ps1 est à part car l'écriture
+# Autopilot REFUSE le jeton app-only (400 opaque, même payload que le portail) :
+# le profil se crée au portail / en délégué, cf. RUNBOOK P4 + NOTES-TECHNIQUES §7.
+# 30-win32-app.ps1 aussi (packaging .intunewin + module IntuneWin32App).
 # À lancer APRÈS 26-upn-suffix.yml + la config Entra Connect (RUNBOOK P3).
 - name: Exécuter les scripts cloud Graph depuis le runner Windows
   hosts: "{{ runner | default('LAB-W11-01') }}"
@@ -39,7 +41,7 @@
     - name: Déterminer la liste des scripts
       ansible.builtin.set_fact:
         scripts: >-
-          {{ ['10-intune-compliance.ps1','20-intune-config.ps1','40-autopilot.ps1',
+          {{ ['10-intune-compliance.ps1','20-intune-config.ps1',
               '50-conditional-access.ps1','60-defender-onboard.ps1']
              if script == 'all' else [script] }}
 

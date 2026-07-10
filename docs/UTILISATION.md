@@ -130,14 +130,11 @@ ansible-playbook -i inventory/hosts.yml playbooks/50-run-cloud.yml -e script=50-
 
 ## Autopilot
 
-`LAB-W11-02` est la VM cloud-only prévue pour Autopilot. Deux morceaux :
+`LAB-W11-02` est la VM cloud-only prévue pour Autopilot. Trois morceaux :
 
-- **Le profil de déploiement** (règles OOBE : jonction Entra, nommage, écrans passés) — script `40`.
+- **Activer l'inscription automatique Windows** (une seule fois, par tenant) : Intune → *Appareils › Inscription › Inscription automatique* → **MDM user scope = Tout**. Sans ça le service d'enrôlement n'est pas provisionné et toute création de profil échoue (`windowsAutopilotSettings` = `UnknownError`).
+- **Le profil de déploiement** (règles OOBE : jonction Entra, nommage, écrans passés) se crée **au portail** (Intune → Inscription → *Windows Autopilot › Profils de déploiement*). ⚠ Pas en app-only : le script `40-autopilot.ps1` sert de référence de schéma mais son POST est rejeté (400 opaque) — cette écriture exige un jeton **délégué**. Voir [NOTES-TECHNIQUES.md](NOTES-TECHNIQUES.md) §7.
 - **Le hash matériel** de la machine, à exporter puis importer dans le tenant. Il est déjà dans `cloud/autopilot/` si tu l'as généré. Sans vTPM, `Get-WindowsAutopilotInfo` sort un hash vide : les clients doivent être en UEFI + vTPM 2.0 (voir l'installation).
-
-```bash
-ansible-playbook -i inventory/hosts.yml playbooks/50-run-cloud.yml -e script=40-autopilot.ps1
-```
 
 ---
 
@@ -170,7 +167,7 @@ Si tu veux qu'elles remontent toutes seules au boot de l'hôte : `virsh autostar
 
 - **Une VM ne répond plus en WinRM** → `virsh list --all` (est-elle `running` ?), sinon `virsh start`. Un WS2022 en `shut off` entre deux phases d'install, c'est attendu.
 - **La synchro semble figée** → `Get-ADSyncScheduler` : `SyncCycleEnabled` à `False` ou `StagingModeEnabled` à `True` explique tout.
-- **Un script cloud renvoie `BadRequest`** juste après l'activation E5 → le service (Intune, Autopilot) n'est pas encore provisionné. Attends 15-60 min et rejoue.
+- **Un script cloud renvoie `BadRequest`** → pour **Intune**, le service peut mettre quelques minutes à se provisionner juste après l'activation E5 : attends et rejoue. Pour **Autopilot**, ce n'est PAS un délai — il faut activer l'inscription automatique et créer le profil au portail (voir la section Autopilot ci-dessus + NOTES §7).
 - **Besoin de voir l'écran d'une VM** → `virsh screenshot LAB-XX /tmp/x.png` sort un PNG même sans console ouverte.
 
 Les critères de validation « attendu vs obtenu » de chaque phase sont dans [CHECKS.md](CHECKS.md).

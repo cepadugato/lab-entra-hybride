@@ -208,7 +208,7 @@ source secrets/lab.env
 ansible-playbook -i inventory/hosts.yml playbooks/50-run-cloud.yml -e script=all
 ```
 
-`all` enchaîne : conformité Intune (`10`) → configuration Intune (`20`) → profil Autopilot (`40`) → accès conditionnel report-only (`50`) → onboarding Defender (`60`). Le packaging d'app Win32 (`30`) est à part (voir la doc utilisateur).
+`all` enchaîne : conformité Intune (`10`) → configuration Intune (`20`) → accès conditionnel report-only (`50`) → onboarding Defender (`60`). Sont **à part** : le packaging d'app Win32 (`30`, voir la doc utilisateur) et le profil **Autopilot** (`40`) — ce dernier ne passe pas en app-only (voir le piège plus bas), il se crée au portail.
 
 Tu peux aussi lancer un script isolé :
 
@@ -224,7 +224,7 @@ ansible-playbook -i inventory/hosts.yml playbooks/50-run-cloud.yml -e script=60-
 - **`--remove-all-storage` de `virsh undefine` efface aussi l'ISO montée en CD-ROM** si elle est partagée. Le teardown du repo ne retire que le `.qcow2` et le seed unattended de la VM — ne bricole pas un `undefine --remove-all-storage` à la main sur une VM qui a une ISO partagée.
 - **Win11 force l'UEFI (OVMF) sous libvirt** avec un autounattend MBR → tu tombes dans un shell UEFI. Le `make-vm.sh` du repo force `--machine pc` (BIOS/MBR) pour contourner. Les clients passent en `q35 + UEFI + vTPM 2.0` seulement si tu veux Autopilot/BitLocker (sinon `TpmPresent=False` et le hash Autopilot est vide).
 - **ISO Win11 : prends la retail multi-édition**, pas l'eval (qui a disparu). Double piège dans l'autounattend : la passe *windowsPE* doit être en **en-US** (pas de pack fr-FR dans ce WinPE), et il faut la **clé générique KMS Pro** pour court-circuiter la page « Product key » (index 3 = Win11 Pro ; Home ne peut pas rejoindre Entra ID).
-- **`windowsAutopilotDeploymentProfiles` n'existe pas en Graph v1.0** malgré ce qu'on lit — il faut l'endpoint **beta**. Et même là, si l'essai E5 vient d'être activé, le backend Windows Enrollment renvoie une **erreur opaque** tant qu'il n'est pas complètement provisionné : rejoue 30-60 min plus tard.
+- **Autopilot ne se crée PAS en API app-only.** Le POST (`windowsAutopilotDeploymentProfiles`, endpoint **beta** — le segment n'existe pas en v1.0) renvoie une erreur backend opaque **même avec un payload identique à celui que le portail crée avec succès**. Deux causes empilées : (1) le service d'enrôlement n'est provisionné que lorsqu'on active l'**inscription automatique Windows** (Intune → Inscription → *MDM user scope = Tout*) ; (2) l'écriture Autopilot **exige un jeton délégué**, pas application. → Active l'inscription auto, puis crée le profil **au portail**. Détail dans [NOTES-TECHNIQUES.md](NOTES-TECHNIQUES.md) §7.
 - **Gérer l'accès conditionnel en app-only demande `Policy.Read.All` EN PLUS de `Policy.ReadWrite.ConditionalAccess`** — sinon 403 « required scopes are missing » à la lecture *et* à la création. À ajouter à l'app registration si tu veux que le script `50` passe.
 - **L'app ne peut pas lire `subscribedSkus`** (il lui manque `Organization.Read.All`) : ne te fie pas à un « 0 licence » renvoyé par ce endpoint, c'est un faux négatif. Sonde plutôt `GET /deviceManagement` (200 = Intune provisionné).
 
