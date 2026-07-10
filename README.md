@@ -58,5 +58,6 @@ bash scripts/teardown.sh   # détruit les 4 VMs + disques ; le tenant se supprim
 ## ⚠ Ce qui nécessite une action manuelle (identité Microsoft)
 
 Créer le tenant M365 (compte Azure + essai E5) + l'app registration Graph, la config initiale d'Entra
-Connect, l'import du hash Autopilot et le portail Defender. Le reste est automatisé.
+Connect, l'activation de l'inscription automatique + la création du profil **Autopilot** au portail
+(l'écriture Autopilot refuse l'app-only) avec l'import du hash, et le portail Defender. Le reste est automatisé.
 Secrets uniquement dans `secrets/lab.env` (gitignoré) — jamais commités.
