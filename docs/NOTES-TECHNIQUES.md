@@ -66,13 +66,19 @@ Retour d'expérience du montage réel de ce lab. Chaque point suit le même form
 
 ---
 
-## 7. Autopilot : erreur backend opaque — ce n'est PAS ce qu'on croit
+## 7. Autopilot : erreur backend opaque — DEUX causes empilées
 
 **Symptôme.** `POST /beta/.../windowsAutopilotDeploymentProfiles` → `400 BadRequest` avec un message **vide de sens** (« An error has occurred », proxy DeviceEnrollmentFE), quel que soit le payload.
 
-**Pourquoi (démarche d'élimination).** On a écarté méthodiquement : le **payload** (ajout de `roleScopeTagIds`, idem), la **version d'API** (v1.0 n'a pas le segment → beta, GET=200), la **permission**, et surtout le **contexte d'auth** — **un jeton délégué Global Admin échoue exactement comme l'app-only**. Le vrai signal : `windowsAutopilotSettings` → `UnknownError`, MDM authority `None`. Conclusion : le **service d'enrôlement Windows du tenant E5 neuf n'est pas encore provisionné**.
+**Pourquoi — cause 1 : le service d'enrôlement n'est pas provisionné.** Sur un tenant E5 neuf, `windowsAutopilotSettings` renvoie `UnknownError` et l'autorité MDM est `None`. Ce n'est **pas** un simple délai (toujours KO à J+2) : **l'API seule ne déclenche jamais ce provisioning**. Il faut **configurer l'inscription automatique Windows** dans le portail — c'est cette action qui provisionne DeviceEnrollmentFE. Une fois faite, `windowsAutopilotSettings` répond avec un `id`.
 
-**Résolution.** Aucune — côté code. C'est un **délai serveur Microsoft** (souvent < 24-48 h sur un tenant neuf). On rejoue le même script plus tard, il passe. *Leçon : une erreur backend opaque insensible au payload ET au contexte d'auth = provisioning, pas config.*
+**Pourquoi — cause 2 : l'écriture Autopilot refuse l'app-only.** Même service provisionné, le POST **app-only** (`client_credentials`) échoue *encore* avec le même 400 opaque — et le test décisif : **un payload identique à celui que le portail vient de créer avec succès échoue lui aussi**. Donc ce n'est pas le payload, c'est le **contexte d'auth**. Cette écriture d'enrôlement exige un jeton **délégué** (utilisateur Global Admin) ; le portail — délégué — passe, l'application non.
+
+**Résolution.**
+1. Centre d'admin Intune → **Appareils › Inscription › Inscription automatique** → *Étendue de l'utilisateur MDM = **Tout*** → Enregistrer. (Provisionne le service ; `windowsAutopilotSettings` répond ensuite.)
+2. Créer le profil Autopilot via le **portail** (ou un jeton délégué device-code), **pas** via le token app-only des autres scripts cloud. Résultat : profil « Lab Autopilot Entra join » (Entra join, user-driven, affecté à *tous les appareils*).
+
+*Leçon : une erreur backend opaque insensible au payload — et reproduite à l'identique d'une création portail réussie — n'est jamais un problème de payload. C'est soit le **provisioning**, soit le **contexte d'auth**. Ici, les deux d'affilée.*
 
 ---
 

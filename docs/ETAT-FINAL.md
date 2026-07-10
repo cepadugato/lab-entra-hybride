@@ -1,6 +1,6 @@
 # État final du lab Entra ID / Intune / Defender
 
-Le lab est **déroulé de bout en bout et validé**. Une seule brique attend un délai côté Microsoft (Autopilot, voir plus bas). Tout le reste tourne — et surtout, **ça marche pour un vrai utilisateur** : un compte créé dans l'AD local se connecte au cloud avec son mot de passe on-prem.
+Le lab est **déroulé de bout en bout et validé**, Autopilot compris. Tout tourne — et surtout, **ça marche pour un vrai utilisateur** : un compte créé dans l'AD local se connecte au cloud avec son mot de passe on-prem.
 
 ---
 
@@ -36,14 +36,14 @@ Vérifié par WinRM + Graph : ADSync actif, users remontés, Intune provisionné
 
 ---
 
-## ⏳ La seule brique en attente : Autopilot
+## ✅ Autopilot
 
-Le profil de déploiement Autopilot ne se crée pas encore : le POST sur `windowsAutopilotDeploymentProfiles` (beta) renvoie une **erreur backend Intune opaque**. Diagnostic à froid : ce **n'est pas** le payload, ni la version d'API, ni la permission, **ni le contexte d'auth** (un jeton délégué Global Admin échoue à l'identique qu'un jeton app-only). C'est le **service d'enrôlement Windows du tenant, pas encore provisionné** sur un tenant E5 tout neuf (`windowsAutopilotSettings` → `UnknownError`). Délai côté Microsoft (souvent < 24-48 h). À rejouer tel quel ensuite :
+Profil de déploiement **« Lab Autopilot Entra join »** (Entra join, user-driven, OOBE simplifié) créé et **affecté à tous les appareils** ; `windowsAutopilotSettings` provisionné. Le déblocage a demandé deux gestes (détaillés dans [NOTES-TECHNIQUES.md](NOTES-TECHNIQUES.md) §7) :
 
-```bash
-source secrets/lab.env
-ansible-playbook playbooks/50-run-cloud.yml -e script=40-autopilot.ps1
-```
+1. **Activer l'inscription automatique Windows** (Intune → Appareils › Inscription › *Inscription automatique* → **MDM user scope = Tout**) — c'est ce qui provisionne le service d'enrôlement, que l'API seule ne déclenche jamais.
+2. **Créer le profil via le portail** (contexte délégué) : l'écriture Autopilot refuse le jeton **app-only** des autres scripts cloud — un payload identique à celui du portail échoue en app-only mais passe en délégué.
+
+> Le script `cloud/40-autopilot.ps1` (app-only) documente donc une **limite Graph** réelle : cette opération d'enrôlement n'est pas supportée en application permission. Le profil se pilote au portail ou avec un jeton délégué.
 
 ---
 

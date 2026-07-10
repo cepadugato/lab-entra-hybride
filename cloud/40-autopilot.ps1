@@ -8,6 +8,15 @@
 #   locale · hardwareHashExtractionEnabled ·
 #   outOfBoxExperienceSetting.{privacySettingsHidden,eulaHidden,keyboardSelectionPageSkipped}.
 # L'import du hash matériel de LAB-W11-02 (cloud/autopilot/W11-02.csv) se fait à part (RUNBOOK P4).
+#
+# ⚠⚠ LIMITE CONNUE — ce POST échoue en AUTH APPLICATION (app-only / client_credentials) :
+#   il renvoie un `400 BadRequest` opaque du proxy DeviceEnrollmentFE, MÊME avec un payload
+#   identique à celui que le portail crée avec succès. L'écriture Autopilot exige un jeton
+#   DÉLÉGUÉ (utilisateur Global Admin). Prérequis en plus : l'inscription automatique Windows
+#   doit être activée (Intune → Inscription → MDM user scope = Tout), sinon le service
+#   d'enrôlement n'est pas provisionné (`windowsAutopilotSettings` = UnknownError).
+#   → En pratique, on crée le profil au PORTAIL (ou via un token device-code délégué).
+#   Voir docs/NOTES-TECHNIQUES.md §7. Ce script reste comme référence du schéma/payload.
 . "$PSScriptRoot/lib/graph.ps1"
 
 $base = "https://graph.microsoft.com/beta/deviceManagement/windowsAutopilotDeploymentProfiles"
